@@ -167,7 +167,7 @@ object ToneRules {
  * Built-in tone Addon prompts (Round 19).
  */
 object TonePrompts {
-    const val VERSION = 6
+    const val VERSION = 7
 
     const val BASIC_TEXT =
         "- 刪除「嗯、呃、那個」等無意義贅字及結巴重複。\n" +

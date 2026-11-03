@@ -49,8 +49,8 @@ class ToneTest {
         assertEquals(listOf(TONE_BASIC, TONE_PRO, TONE_EQ_CHAT, TONE_HUMOR_CHAT), tones.map { it.id })
         assertEquals(listOf("基礎整理", "專業潤飾", "高情商聊天", "幽默聊天"), tones.map { it.name })
         assertEquals(listOf("去贅字修標點，原汁原味", "工作訊息，條理成熟", "溫暖體貼，化解生硬", "輕鬆風趣，帶梗不尬"), tones.map { it.desc })
-        assertTrue(tones.all { it.builtin && it.promptVersion == 6 })
-        assertEquals(6, POLISH_PROMPT_VERSION)
+        assertTrue(tones.all { it.builtin && it.promptVersion == 7 })
+        assertEquals(7, POLISH_PROMPT_VERSION)
     }
 
     // ---- migration from llm-prompt / polish-enabled ----
@@ -72,9 +72,9 @@ class ToneTest {
 
         val upgraded = ToneMigration.upgradeTones(listOf(v4Pro, v4Chat, customTone))
         assertEquals(TonePrompts.PRO, upgraded.first { it.id == TONE_PRO }.prompt)
-        assertEquals(6, upgraded.first { it.id == TONE_PRO }.promptVersion)
+        assertEquals(7, upgraded.first { it.id == TONE_PRO }.promptVersion)
         assertEquals(TonePrompts.EQ_CHAT, upgraded.first { it.id == TONE_EQ_CHAT }.prompt)
-        assertEquals(6, upgraded.first { it.id == TONE_EQ_CHAT }.promptVersion)
+        assertEquals(7, upgraded.first { it.id == TONE_EQ_CHAT }.promptVersion)
         assertEquals("自訂 prompt <原文> 特別注意", upgraded.first { it.id == "u_custom" }.prompt)
         assertEquals(4, upgraded.first { it.id == "u_custom" }.promptVersion)
 

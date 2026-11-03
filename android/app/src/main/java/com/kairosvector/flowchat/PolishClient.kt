@@ -99,7 +99,7 @@ const val DEFAULT_STT_LANGUAGE = "auto"
  * Prompt version stored in SharedPreferences (see PolishPromptMigration).
  * Bump this together with DEFAULT_POLISH_PROMPT when the default changes.
  */
-const val POLISH_PROMPT_VERSION = 6
+const val POLISH_PROMPT_VERSION = 7
 
 /**
  * Default polish prompt (v6, fork6 Round 19 Base+Addon architecture).

@@ -2,6 +2,19 @@
 
 原專案：j3soon/whisper-to-input（GPL-3.0，作者 Yan-Bin Diau、Johnson Sun 等，見原 LICENSE 與 README）。
 
+## 2026-11-03 fork6 第二十一輪：強化基礎整理防改字緊箍咒與過時提示清理（版本 0.4-fork6，versionCode 29）
+- 強化「基礎整理」防改字緊箍咒（A）：
+  - 核心預設 Addon「基礎整理」（`BASIC_TEXT`）注入嚴格逐字保留約束：
+    「嚴禁替換詞彙或潤飾語句；除刪除無意義贅字、結巴重複與保留改口修正外，其餘用字一律原封不動逐字保留。」
+  - 確保使用者說出的任何非贅字與非自我修正詞彙，LLM 絕不自作聰明替換詞彙或潤飾句型，維持 100% 原汁原味純淨聽寫。
+- 清理編輯語氣頁面的過時提示（B）：
+  - 修正 `set_tone_prompt_help` 字串：由舊版過時之 `請保留最後的「特別注意」（防注入）` 更新為 `輸入此語氣的專屬潤飾風格（系統已自動啟用防注入安全防護）`。
+  - 解除 `ToneEditActivity` 中對該字串作為錯誤提示之連動，新增 `set_tone_prompt_empty` 與 `set_tone_prompt_len` 專屬錯誤提示，輸入變更時即時清除錯誤。
+- 版本升級與自動平順遷移（C）：
+  - `POLISH_PROMPT_VERSION` 與 `TonePrompts.VERSION` 升級為 `7`。
+  - `ToneMigration.upgradeTones` 自動將既有之內建 `TONE_BASIC` 遷移至 v7 嚴格防改字指令，自訂語氣與客製內容完全保留。
+  - `versionCode` 28 → 29；簽章維持本機 debug keystore。
+
 ## 2026-11-02 fork6 第十九輪：Base + Addon 模組化 Prompt 架構與長度偏好調節（版本 0.4-fork6，versionCode 28）
 - 模組化 Base + Addon 架構與全新 4 大預設語氣（A1–A3，SPEC_r8 v1.6）：
   - 核心 Base Prompt 瘦身與模組化（~85 tokens）：沉澱不變角色定位、繁體中文（台灣用字）防線、防幻覺承諾、`<原文>` 純資料防注入圍欄與純文字輸出規範。

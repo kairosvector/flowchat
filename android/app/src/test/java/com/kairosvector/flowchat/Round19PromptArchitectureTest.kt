@@ -52,7 +52,7 @@ class Round19PromptArchitectureTest {
         assertEquals(listOf("基礎整理", "專業潤飾", "高情商聊天", "幽默聊天"), tones.map { it.name })
         assertEquals(listOf("基礎", "專業", "情商", "幽默"), tones.map { it.short })
         assertEquals(listOf("去贅字修標點，原汁原味", "工作訊息，條理成熟", "溫暖體貼，化解生硬", "輕鬆風趣，帶梗不尬"), tones.map { it.desc })
-        assertTrue(tones.all { it.builtin && it.enabled && it.promptVersion == 6 })
+        assertTrue(tones.all { it.builtin && it.enabled && it.promptVersion == TonePrompts.VERSION })
     }
 
     @Test

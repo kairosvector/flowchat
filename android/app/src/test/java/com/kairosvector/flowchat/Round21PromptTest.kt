@@ -20,13 +20,15 @@
 package com.kairosvector.flowchat
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Round 21: Strict verbatim preservation constraint in Basic tone prompt (Part A),
- * and clean prompt help and error strings in ToneEditActivity (Part B).
+ * clean prompt help and error strings in ToneEditActivity (Part B),
+ * and v7 version bump with automatic migration (Part C).
  */
 class Round21PromptTest {
 
@@ -63,5 +65,47 @@ class Round21PromptTest {
         val layoutFile = File("src/main/res/layout/activity_tone_edit.xml")
         val content = layoutFile.readText(Charsets.UTF_8)
         assertTrue(content.contains("app:helperText=\"@string/set_tone_prompt_help\""))
+    }
+
+    @Test
+    fun versionConstantsBumpedToSeven() {
+        assertEquals(7, TonePrompts.VERSION)
+        assertEquals(7, POLISH_PROMPT_VERSION)
+    }
+
+    @Test
+    fun upgradeTonesMigratesBasicToneToV7StrictPrompt() {
+        val v6Basic = Tone(
+            id = TONE_BASIC,
+            name = "基礎整理",
+            short = "基礎",
+            desc = "去贅字修標點，原汁原味",
+            addonPrompt = TonePrompts.BASIC_TEXT_V6,
+            builtin = true,
+            enabled = true,
+            promptVersion = 6
+        )
+        val customTone = Tone(
+            id = "u_custom_123",
+            name = "客製語氣",
+            short = "客製",
+            desc = "我的自訂描述",
+            addonPrompt = "自訂風格指令",
+            builtin = false,
+            enabled = true,
+            promptVersion = 6
+        )
+
+        val upgraded = ToneMigration.upgradeTones(listOf(v6Basic, customTone))
+        val basicAfter = upgraded.first { it.id == TONE_BASIC }
+        val customAfter = upgraded.first { it.id == "u_custom_123" }
+
+        assertEquals(TonePrompts.BASIC_TEXT, basicAfter.addonPrompt)
+        assertTrue(basicAfter.addonPrompt.contains("嚴禁替換詞彙或潤飾語句"))
+        assertEquals(7, basicAfter.promptVersion)
+
+        // Custom tone prompt is preserved intact
+        assertEquals("自訂風格指令", customAfter.addonPrompt)
+        assertEquals(6, customAfter.promptVersion)
     }
 }
