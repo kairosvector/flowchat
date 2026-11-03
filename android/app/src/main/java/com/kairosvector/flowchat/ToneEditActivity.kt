@@ -157,6 +157,7 @@ class ToneEditActivity : AppCompatActivity() {
         }
         tilName.error = null
         tilShort.error = null
+        tilPrompt.error = null
         btnSave.isEnabled = editName.text.toString().isNotBlank() && editPrompt.text.toString().isNotBlank()
     }
 
@@ -175,7 +176,11 @@ class ToneEditActivity : AppCompatActivity() {
             ok = false
         }
         if (!ToneRules.promptValid(prompt)) {
-            tilPrompt.error = getString(R.string.set_tone_prompt_help)
+            tilPrompt.error = if (prompt.isBlank()) {
+                getString(R.string.set_tone_prompt_empty)
+            } else {
+                getString(R.string.set_tone_prompt_len)
+            }
             ok = false
         }
         if (!ok) return

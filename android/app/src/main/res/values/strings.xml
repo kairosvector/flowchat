@@ -184,7 +184,9 @@
     <string name="set_tone_short_help">顯示在語氣鍵上，最多 2 個字</string>
     <string name="set_tone_short_bad">簡稱最多 2 個全形字或 4 個半形字元</string>
     <string name="set_tone_prompt">完整指令</string>
-    <string name="set_tone_prompt_help">請保留最後的「特別注意」（防注入）</string>
+    <string name="set_tone_prompt_help">輸入此語氣的專屬潤飾風格（系統已自動啟用防注入安全防護）</string>
+    <string name="set_tone_prompt_empty">請輸入風格指令</string>
+    <string name="set_tone_prompt_len">指令長度不能超過 4000 個字</string>
     <string name="set_tone_reset">重設為預設</string>
     <string name="set_tone_reset_confirm">要把「%1$s」的指令重設為預設嗎？</string>
     <string name="set_tone_delete">刪除語氣</string>
