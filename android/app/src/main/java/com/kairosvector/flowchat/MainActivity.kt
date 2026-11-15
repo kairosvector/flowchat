@@ -216,6 +216,7 @@ class MainActivity : AppCompatActivity() {
         // Back from the tone editor: show the new list.
         if (settingsLoaded) reloadTones()
         refreshClipCount()
+        refreshPinCount()
         if (scrollToToneSectionOnResume) {
             scrollToToneSectionOnResume = false
             findViewById<View>(R.id.section_tone)?.let { sec ->
@@ -409,6 +410,8 @@ class MainActivity : AppCompatActivity() {
             setupTones()
             setupClipClear()
             refreshClipCount()
+            setupPins()
+            refreshPinCount()
             setupTestButtons()
 
             applyBackendLayout()
@@ -937,6 +940,41 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View?>(R.id.row_clip_clear)?.setOnClickListener(onClearClick)
         findViewById<View?>(R.id.btn_clip_clear)?.setOnClickListener(onClearClick)
+    }
+
+    // ---- pinned clips (ROUND 22) ---------------------------------------------------
+
+    private var pinCount = 0
+
+    private fun refreshPinCount() {
+        val label = findViewById<TextView?>(R.id.text_pin_count) ?: return
+        val clearRow = findViewById<View?>(R.id.row_pin_clear)
+        lifecycleScope.launch {
+            pinCount = ClipStore.pinCount(this@MainActivity)
+            label.text = getString(R.string.set_pin_manage_desc, pinCount)
+            clearRow?.isEnabled = pinCount > 0
+            clearRow?.alpha = if (pinCount > 0) 1f else 0.38f
+        }
+    }
+
+    private fun setupPins() {
+        findViewById<View?>(R.id.row_pin_manage)?.setOnClickListener {
+            startActivity(Intent(this, ClipPinsActivity::class.java))
+        }
+        findViewById<View?>(R.id.row_pin_clear)?.setOnClickListener {
+            if (pinCount <= 0) return@setOnClickListener
+            MaterialAlertDialogBuilder(this)
+                .setMessage(getString(R.string.set_pin_clear_all_confirm, pinCount))
+                .setNegativeButton(R.string.set_cancel, null)
+                .setPositiveButton(R.string.set_pin_clear_all_btn) { _, _ ->
+                    lifecycleScope.launch {
+                        ClipStore.clearPins(this@MainActivity)
+                        refreshPinCount()
+                        showSnackbar(getString(R.string.set_pin_clear_all_done), null, null)
+                    }
+                }
+                .show()
+        }
     }
 
     // ---- tones -------------------------------------------------------------------
