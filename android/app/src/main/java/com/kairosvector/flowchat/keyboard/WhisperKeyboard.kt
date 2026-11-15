@@ -22,6 +22,7 @@ package com.kairosvector.flowchat.keyboard
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
 import android.os.Build
@@ -59,6 +60,10 @@ import com.kairosvector.flowchat.ClipClassifier
 import com.kairosvector.flowchat.ClipItem
 import com.kairosvector.flowchat.ClipKind
 import com.kairosvector.flowchat.ClipList
+import com.kairosvector.flowchat.ClipPin
+import com.kairosvector.flowchat.ClipPinResult
+import com.kairosvector.flowchat.ClipPins
+import com.kairosvector.flowchat.ClipPinsActivity
 import com.kairosvector.flowchat.ClipPreview
 import com.kairosvector.flowchat.ClipStore
 import com.kairosvector.flowchat.LastTranscriptionChip
@@ -207,12 +212,27 @@ class WhisperKeyboard {
     private val pastedKeys = HashSet<String>()
     private var dismissedKey: String? = null
     private var clipWatcher: ClipboardWatcher? = null
+    // Pinned clips (ROUND 22): the list shown above the recent clips, the row whose
+    // "📌 釘選" button is open, the pin waiting for the second "取消釘選" press (3 s),
+    // and a one-line notice ("已釘選" ...) that stays for a moment.
+    private var clipPins: List<ClipPin> = emptyList()
+    private var pinActionText: String? = null
+    private var unpinArmedId: String? = null
+    private var clipNotice: String? = null
     private val revealRunnable = Runnable {
         revealedText = null
         if (tab == Tab.Clip && state == UiState.Idle) keyboardView?.context?.let { renderClipTab(it) }
     }
     private val clipClearDisarmRunnable = Runnable {
         clipClearArmed = false
+        if (tab == Tab.Clip && state == UiState.Idle) keyboardView?.context?.let { renderClipTab(it) }
+    }
+    private val clipPinDisarmRunnable = Runnable {
+        unpinArmedId = null
+        if (tab == Tab.Clip && state == UiState.Idle) keyboardView?.context?.let { renderClipTab(it) }
+    }
+    private val clipNoticeClearRunnable = Runnable {
+        clipNotice = null
         if (tab == Tab.Clip && state == UiState.Idle) keyboardView?.context?.let { renderClipTab(it) }
     }
     private val chipDisarmRunnable = Runnable {
@@ -618,6 +638,9 @@ class WhisperKeyboard {
         polishNote = PolishNote.OFF
         deleteIndex = -1
         clipClearArmed = false
+        pinActionText = null
+        unpinArmedId = null
+        clipNotice = null
         clearReveal()
         cardToneId = null
         tab = Tab.Voice
@@ -1668,11 +1691,13 @@ class WhisperKeyboard {
         val context = keyboardView?.context ?: return
         keyboardScope?.launch { dismissedKey = ClipStore.dismissedKey(context) }
         clipWatcher?.start()
+        reloadPins(context)
     }
 
     /** The keyboard window is shown and focused (ROUND 14 §A2). Re-reads clipboard and schedules a 150ms retry. */
     fun onWindowShown() {
         clipWatcher?.refresh()
+        keyboardView?.context?.let { reloadPins(it) }
         handler.removeCallbacks(clipRetryRunnable)
         handler.postDelayed(clipRetryRunnable, 150L)
     }
@@ -1681,10 +1706,15 @@ class WhisperKeyboard {
     fun onKeyboardHidden() {
         handler.removeCallbacks(clipRetryRunnable)
         handler.removeCallbacks(lastChipDisarmRunnable)
+        handler.removeCallbacks(clipPinDisarmRunnable)
+        handler.removeCallbacks(clipNoticeClearRunnable)
         clipWatcher?.stop()
         clearReveal()
         chipDismissArmed = false
         lastChipDismissArmed = false
+        pinActionText = null
+        unpinArmedId = null
+        clipNotice = null
         keyboardScope?.cancel()
         keyboardScope = null
     }
@@ -1692,7 +1722,13 @@ class WhisperKeyboard {
     // ---- 📋 tab: the clipboard and the transcription history ----
 
     private fun clipboardItems(): List<ClipItem> =
-        ClipList.build(clipWatcher?.current, clipWatcher?.history.orEmpty(), ClipStore.memory, System.currentTimeMillis())
+        ClipList.build(
+            clipWatcher?.current,
+            clipWatcher?.history.orEmpty(),
+            ClipStore.memory,
+            System.currentTimeMillis(),
+            clipPins
+        )
 
     private fun styleSegment(view: TextView?, selected: Boolean) {
         view ?: return
@@ -1709,6 +1745,9 @@ class WhisperKeyboard {
         clearReveal()
         deleteIndex = -1
         clipClearArmed = false
+        pinActionText = null
+        unpinArmedId = null
+        clipNotice = null
         keyboardView?.context?.let { renderClipTab(it) }
     }
 
@@ -1745,7 +1784,7 @@ class WhisperKeyboard {
             }
 
             val items = clipboardItems()
-            if (items.isEmpty()) {
+            if (items.isEmpty() && clipPins.isEmpty()) {
                 clipEmpty?.visibility = View.VISIBLE
                 clipEmpty?.text = if (statusText.isNotEmpty()) {
                     context.getString(R.string.kb_clip_empty) + "\n（$statusText）"
@@ -1755,7 +1794,210 @@ class WhisperKeyboard {
             } else {
                 clipEmpty?.visibility = View.GONE
             }
+            clipNotice?.let { list.addView(clipNoticeRow(context, it)) }
+            if (clipPins.isNotEmpty()) {
+                list.addView(pinSectionHeader(context))
+                clipPins.forEach { list.addView(pinRow(context, it)) }
+            }
             items.forEach { list.addView(clipRow(context, it)) }
+        }
+    }
+
+    // ---- pinned clips in the 📋 tab (ROUND 22) ----
+
+    /** Reads the pins from `clip-pins-json` and shows them (the render itself is synchronous). */
+    private fun reloadPins(context: Context) {
+        keyboardScope?.launch {
+            val pins = ClipStore.pins(context)
+            clipPins = pins
+            if (tab == Tab.Clip && state == UiState.Idle) renderClipTab(context)
+        }
+    }
+
+    /** A short line above the pins ("已釘選", "已取消釘選", ...), gone after 2.5 s. */
+    private fun showClipNotice(context: Context, message: String) {
+        clipNotice = message
+        renderClipTab(context)
+        handler.removeCallbacks(clipNoticeClearRunnable)
+        handler.postDelayed(clipNoticeClearRunnable, 2500L)
+    }
+
+    private fun clipNoticeRow(context: Context, message: String): View {
+        val density = context.resources.displayMetrics.density
+        return TextView(context).apply {
+            text = message
+            setTextColor(color(context, R.color.kb_primary))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * historyScale(context))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setPadding((4 * density).toInt(), (2 * density).toInt(), (4 * density).toInt(), (4 * density).toInt())
+        }
+    }
+
+    private fun pinSectionHeader(context: Context): View {
+        val density = context.resources.displayMetrics.density
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (6 * density).toInt()
+                bottomMargin = (2 * density).toInt()
+            }
+        }
+        header.addView(TextView(context).apply {
+            text = context.getString(R.string.kb_pin_section)
+            setTextColor(color(context, R.color.kb_on_surface_variant))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * historyScale(context))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(TextView(context).apply {
+            text = context.getString(R.string.kb_pin_manage)
+            setTextColor(color(context, R.color.kb_primary))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * historyScale(context))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            minimumWidth = (48 * density).toInt()
+            minimumHeight = (40 * density).toInt()
+            isClickable = true
+            isFocusable = true
+            contentDescription = context.getString(R.string.kb_pin_manage_cd)
+            setOnClickListener {
+                haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+                openPinManager(it.context)
+            }
+        })
+        return header
+    }
+
+    /** One pinned clip: 名稱 (bold, when there is one) plus the first two lines of its text. */
+    private fun pinRow(context: Context, pin: ClipPin): View {
+        val density = context.resources.displayMetrics.density
+        val armed = pin.id == unpinArmedId
+        val scale = historyScale(context)
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.kb_bg_key)
+            setPadding((12 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (4 * density).toInt() }
+            isClickable = true
+            isFocusable = true
+            contentDescription = context.getString(
+                R.string.kb_pin_row_cd,
+                pin.title.ifEmpty { context.getString(R.string.kb_pin_untitled) },
+                ClipPreview.of(pin.text)
+            )
+        }
+        row.addView(TextView(context).apply {
+            text = "📌"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * scale)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        })
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = (8 * density).toInt() }
+        }
+        if (pin.title.isNotEmpty()) {
+            column.addView(TextView(context).apply {
+                text = pin.title
+                setTextColor(color(context, R.color.kb_on_surface))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
+        }
+        column.addView(TextView(context).apply {
+            text = pin.text
+            setTextColor(color(context, R.color.kb_on_surface))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        })
+        row.addView(column)
+        if (armed) {
+            row.addView(TextView(context).apply {
+                text = context.getString(R.string.kb_pin_unpin_confirm)
+                setTextColor(color(context, R.color.kb_recording))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * scale)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                minimumWidth = (48 * density).toInt()
+                minimumHeight = (44 * density).toInt()
+                isClickable = true
+                isFocusable = true
+                contentDescription = context.getString(R.string.kb_pin_unpin_cd)
+                setOnClickListener { unpinClip(it.context, pin) }
+            })
+        }
+        row.setOnClickListener {
+            haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+            if (state == UiState.Inserted) collapseInserted()
+            // A pinned clip is only typed in: it is not a transcription and not a chip.
+            onInsertText(pin.text)
+            renderClipTab(context)
+        }
+        row.setOnLongClickListener {
+            haptic(it, HapticFeedbackConstants.LONG_PRESS)
+            val next = if (unpinArmedId == pin.id) null else pin.id
+            unpinArmedId = next
+            handler.removeCallbacks(clipPinDisarmRunnable)
+            if (next != null) handler.postDelayed(clipPinDisarmRunnable, 3000L)
+            renderClipTab(context)
+            true
+        }
+        return row
+    }
+
+    /** "📌 釘選" on a recent clip: the result decides the notice. */
+    private fun pinClip(context: Context, text: String) {
+        keyboardScope?.launch {
+            val message = when (val result = ClipStore.addPin(context, "", text)) {
+                is ClipPinResult.Added -> {
+                    clipPins = result.pins
+                    context.getString(R.string.kb_pin_added)
+                }
+                ClipPinResult.AlreadyPinned -> context.getString(R.string.kb_pin_exists)
+                ClipPinResult.Full -> context.getString(R.string.kb_pin_full)
+                ClipPinResult.TooLong -> context.getString(R.string.kb_pin_too_long)
+                ClipPinResult.Sensitive -> context.getString(R.string.kb_pin_sensitive)
+                else -> context.getString(R.string.kb_pin_failed)
+            }
+            showClipNotice(context, message)
+        }
+    }
+
+    /** The second "取消釘選" press removes the pin. */
+    private fun unpinClip(context: Context, pin: ClipPin) {
+        haptic(keyboardView, HapticFeedbackConstants.KEYBOARD_TAP)
+        handler.removeCallbacks(clipPinDisarmRunnable)
+        unpinArmedId = null
+        keyboardScope?.launch {
+            ClipStore.removePin(context, pin.id)
+            clipPins = ClipStore.pins(context)
+            showClipNotice(context, context.getString(R.string.kb_pin_removed))
+        }
+    }
+
+    /** The pins can only be edited in an Activity; the IME opens it in its own task. */
+    private fun openPinManager(context: Context) {
+        try {
+            context.startActivity(
+                Intent(context, ClipPinsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            // Best effort: the settings page has the same entry.
         }
     }
 
@@ -1836,15 +2078,18 @@ class WhisperKeyboard {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 .apply { marginStart = (10 * density).toInt() }
         })
-        row.addView(TextView(context).apply {
-            text = timeLabel(context, item.timestampMillis)
-            setTextColor(color(context, R.color.kb_on_surface_variant))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * historyScale(context))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = (8 * density).toInt() }
-        })
+        val pinArmed = item.text == pinActionText
+        if (!pinArmed) {
+            row.addView(TextView(context).apply {
+                text = timeLabel(context, item.timestampMillis)
+                setTextColor(color(context, R.color.kb_on_surface_variant))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * historyScale(context))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = (8 * density).toInt() }
+            })
+        }
         if (masked) {
             // 40 x 40: shows the text for five seconds, then it is covered again.
             row.addView(ImageButton(context).apply {
@@ -1865,12 +2110,40 @@ class WhisperKeyboard {
                 }
             })
         }
+        if (pinArmed) {
+            row.addView(TextView(context).apply {
+                text = context.getString(R.string.kb_pin_action)
+                setTextColor(color(context, R.color.kb_primary))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * historyScale(context))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                minimumWidth = (48 * density).toInt()
+                minimumHeight = (44 * density).toInt()
+                isClickable = true
+                isFocusable = true
+                contentDescription = context.getString(R.string.kb_pin_action_cd)
+                setPadding((6 * density).toInt(), 0, (2 * density).toInt(), 0)
+                setOnClickListener {
+                    haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+                    pinActionText = null
+                    pinClip(it.context, item.text)
+                }
+            })
+        }
         row.setOnClickListener {
             haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
             if (state == UiState.Inserted) collapseInserted()
             if (item.isCurrent) pastedKeys.add(PasteChip.key(item.text, item.timestampMillis))
             onInsertText(item.text)
             renderClipTab(context)
+        }
+        row.setOnLongClickListener {
+            // Only ordinary text can be pinned: masked clips and codes never are.
+            if (!item.kind.persistable) return@setOnLongClickListener true
+            haptic(it, HapticFeedbackConstants.LONG_PRESS)
+            pinActionText = if (pinActionText == item.text) null else item.text
+            renderClipTab(context)
+            true
         }
         return row
     }
@@ -2150,10 +2423,14 @@ class WhisperKeyboard {
         tab = Tab.Clip
         deleteIndex = -1
         clipClearArmed = false
+        pinActionText = null
+        unpinArmedId = null
+        clipNotice = null
         clearReveal()
         // Round 14 §A3: Always open the clipboard segment first, never fallback to history when empty.
         clipSegment = ClipSegment.Clipboard
         render()
+        keyboardView?.context?.let { reloadPins(it) }
     }
 
     private fun onActionUndo() {
