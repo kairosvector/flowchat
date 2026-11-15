@@ -203,6 +203,7 @@
     <string name="pin_err_not_found">找不到這則釘選</string>
     <string name="pin_err_failed">儲存失敗</string>
     <string name="pin_discard">要放棄未儲存的變更嗎？</string>
+    <string name="pin_discard_btn">放棄</string>
     <string name="kb_tone_off_name">關</string>
     <string name="kb_tone_basic_desc">去贅字修標點，原汁原味</string>
     <string name="kb_tone_pro_desc">工作訊息，條理成熟</string>

@@ -168,7 +168,6 @@
                         android:importantForAutofill="no"
                         android:imeOptions="actionNext"
                         android:inputType="text"
-                        android:maxLength="200"
                         android:singleLine="true" />
                 </com.google.android.material.textfield.TextInputLayout>
 

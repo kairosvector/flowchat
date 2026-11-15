@@ -2,6 +2,29 @@
 
 原專案：j3soon/whisper-to-input（GPL-3.0，作者 Yan-Bin Diau、Johnson Sun 等，見原 LICENSE 與 README）。
 
+## 2026-11-15 fork6 第二十二輪：剪貼簿釘選（版本 0.4-fork6，versionCode 30）
+- 釘選資料層（A）：
+  - `ClipboardCore.kt` 新增 `ClipPin` 與 `ClipPins`（純 Kotlin、可單元測試）：上限 20 則、內文 10,000 字、名稱 20 字；空內文、超長、敏感內容（`persistable == false`，含驗證碼／卡號／密碼／身分證）一律拒絕，且不默默截斷；相同內文不重複釘選；新釘的排最前面。
+  - 以 sealed `ClipPinResult`（Added／Updated／AlreadyPinned／Full／TooLong／TitleTooLong／Sensitive／Empty／NotFound／Failed）回傳結果，UI 顯示對應提示。
+  - `ClipStore.kt` 新增 DataStore key `clip-pins-json` 與 `pins`／`addPin`／`editPin`／`renamePin`／`removePin`／`pinCount`／`clearPins`，全部 best effort。
+  - `clearAll()`（清除剪貼簿紀錄）改為只刪 `clip-history-json` 與 `clip-dismissed`，**絕不動釘選**；另以 `ClipStore.clearAllKeys` 與測試鎖住。
+  - `ClipList.build(...)` 新增 `pins` 參數：與釘選相同內文的最近項目不再重複顯示，釘選不混進最近清單、也不是 `isCurrent`。
+- 鍵盤 📋 分頁釘選區（B）：
+  - 剪貼簿分段最上方新增「📌 釘選」獨立區（無釘選時整區不顯示），每則顯示名稱（有就粗體）＋內文前 2 行；點一下以 `onInsertText` 貼到游標位置，不寫入語音紀錄、不影響「🕘 上次」與貼上 chip。
+  - 一般項目長按出現「📌 釘選」（48dp 觸控區），按下後顯示短提示（已釘選／已經釘選過了／已滿 20 則／內容超過 10,000 字／敏感內容無法釘選）；敏感與不可保存（OTP、卡號等）項目長按不提供釘選。
+  - 釘選項目長按出現「取消釘選」，第一次按鈕變「確定？」，3 秒內再按才刪除（比照 `clipClearArmed`）。
+  - 釘選區標題右側「管理」按鈕以 `FLAG_ACTIVITY_NEW_TASK` 開啟「釘選管理」。
+- 釘選管理畫面（C）：
+  - 新增 `ClipPinsActivity`（`AndroidManifest.xml` 已註冊，`exported=false`）：列表顯示所有釘選與「x / 20」，可新增、點進編輯（名稱＋多行內容＋「字數／10,000」即時顯示）、改名、刪除（二段確認）。
+  - 儲存走 `ClipPins` 的驗證，失敗在對應欄位顯示錯誤（不默默吞掉）；內容欄位 `inputType=textMultiLine`、`importantForAutofill=no`。
+  - 名稱欄位不硬性截斷，儲存時以 20 字驗證並在欄位顯示錯誤；本畫面不顯示通知，無 `FLAG_SECURE`。
+  - 設定頁「剪貼簿」卡片新增「釘選管理」入口（顯示目前 x / 20 則）與「全部取消釘選」（對話框二段確認，只清釘選、不清最近項目）。
+- 測試與版本（D）：
+  - 新增 `ClipPinsTest.kt`（19 項）：加入、上限 20、10,000／10,001 字邊界、名稱 20／21 字邊界、相同內文、敏感類型（OTP／Luhn 卡號／密碼／身分證）、編輯、改名、移除、encode／parse 來回、壞 JSON、`clearAll` 不動釘選、`ClipList.build` 去重、備份規則仍排除 `datastore/`。
+  - 單元測試 204 項全數通過（原 185 + 新增 19），`lintRelease` 0 errors。
+  - `versionCode` 29 → 30（versionName 維持 `0.4-fork6`）；簽章維持本機 debug keystore。
+  - 釘選只存本機 DataStore；`backup_rules.xml`、`data_extraction_rules.xml` 仍排除整個 `datastore/`，不進雲端備份、不隨換機搬移。
+
 ## 2026-11-03 fork6 第二十一輪：強化基礎整理防改字緊箍咒與過時提示清理（版本 0.4-fork6，versionCode 29）
 - 強化「基礎整理」防改字緊箍咒（A）：
   - 核心預設 Addon「基礎整理」（`BASIC_TEXT`）注入嚴格逐字保留約束：

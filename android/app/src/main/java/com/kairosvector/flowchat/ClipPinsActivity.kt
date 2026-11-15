@@ -211,7 +211,7 @@ class ClipPinsActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setMessage(R.string.pin_discard)
             .setNegativeButton(R.string.set_cancel, null)
-            .setPositiveButton(R.string.set_save) { _, _ -> closeEditor() }
+            .setPositiveButton(R.string.pin_discard_btn) { _, _ -> closeEditor() }
             .show()
     }
 
