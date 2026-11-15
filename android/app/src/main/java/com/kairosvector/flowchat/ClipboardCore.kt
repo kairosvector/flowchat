@@ -22,6 +22,7 @@ package com.kairosvector.flowchat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * What a piece of clipboard text is (SPEC_r8 §13.3). Pure, so every rule is a unit test.
@@ -168,6 +169,120 @@ object ClipHistory {
     }
 }
 
+/** One pinned clip (ROUND 22): it stays on the 📋 tab until the user removes it. */
+data class ClipPin(val id: String, val title: String, val text: String, val createdAt: Long)
+
+/** What [ClipPins] did, so the keyboard and the management screen can say why. */
+sealed class ClipPinResult {
+    data class Added(val pins: List<ClipPin>, val pin: ClipPin) : ClipPinResult()
+    data class Updated(val pins: List<ClipPin>, val pin: ClipPin) : ClipPinResult()
+    object AlreadyPinned : ClipPinResult()
+    object Full : ClipPinResult()
+    object TooLong : ClipPinResult()
+    object TitleTooLong : ClipPinResult()
+    object Sensitive : ClipPinResult()
+    object Empty : ClipPinResult()
+    object NotFound : ClipPinResult()
+    object Failed : ClipPinResult()
+}
+
+/**
+ * The pinned clips (ROUND 22), the file format of `clip-pins-json`: newest first, at most
+ * [MAX_PINS], none of them ever expired. Only [ClipKind.persistable] text may be pinned and
+ * the same text is pinned once. Pure, so every rule is a unit test.
+ */
+object ClipPins {
+    const val MAX_PINS = 20
+    const val MAX_TEXT = 10_000
+    const val MAX_TITLE = 20
+
+    fun parse(json: String?): List<ClipPin> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(json)
+            (0 until array.length()).mapNotNull { i ->
+                val o = array.optJSONObject(i) ?: return@mapNotNull null
+                val text = o.optString("text", "")
+                if (text.isBlank()) return@mapNotNull null
+                val id = o.optString("id", "")
+                ClipPin(
+                    id = id.ifEmpty { "pin-$i" },
+                    title = o.optString("title", ""),
+                    text = text,
+                    createdAt = o.optLong("ts", 0L)
+                )
+            }.take(MAX_PINS)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun encode(pins: List<ClipPin>): String {
+        val array = JSONArray()
+        for (p in pins.take(MAX_PINS)) {
+            array.put(
+                JSONObject()
+                    .put("id", p.id)
+                    .put("title", p.title)
+                    .put("text", p.text)
+                    .put("ts", p.createdAt)
+            )
+        }
+        return array.toString()
+    }
+
+    /** The new pin goes to the front. A text that already has a pin is not pinned twice. */
+    fun add(
+        pins: List<ClipPin>,
+        title: String,
+        text: String,
+        now: Long,
+        id: String = UUID.randomUUID().toString()
+    ): ClipPinResult {
+        textProblem(text)?.let { return it }
+        val trimmedTitle = title.trim()
+        if (trimmedTitle.length > MAX_TITLE) return ClipPinResult.TitleTooLong
+        if (pins.any { it.text == text }) return ClipPinResult.AlreadyPinned
+        if (pins.size >= MAX_PINS) return ClipPinResult.Full
+        val pin = ClipPin(id = id, title = trimmedTitle, text = text, createdAt = now)
+        return ClipPinResult.Added(listOf(pin) + pins, pin)
+    }
+
+    /** Only the name changes; the pin keeps its place in the list. */
+    fun rename(pins: List<ClipPin>, id: String, title: String): ClipPinResult {
+        val index = pins.indexOfFirst { it.id == id }
+        if (index < 0) return ClipPinResult.NotFound
+        val trimmedTitle = title.trim()
+        if (trimmedTitle.length > MAX_TITLE) return ClipPinResult.TitleTooLong
+        val updated = pins.toMutableList()
+        updated[index] = updated[index].copy(title = trimmedTitle)
+        return ClipPinResult.Updated(updated, updated[index])
+    }
+
+    /** The name and the text change; the pin keeps its place and its creation time. */
+    fun edit(pins: List<ClipPin>, id: String, title: String, text: String): ClipPinResult {
+        val index = pins.indexOfFirst { it.id == id }
+        if (index < 0) return ClipPinResult.NotFound
+        textProblem(text)?.let { return it }
+        val trimmedTitle = title.trim()
+        if (trimmedTitle.length > MAX_TITLE) return ClipPinResult.TitleTooLong
+        if (pins.any { it.id != id && it.text == text }) return ClipPinResult.AlreadyPinned
+        val updated = pins.toMutableList()
+        updated[index] = updated[index].copy(title = trimmedTitle, text = text)
+        return ClipPinResult.Updated(updated, updated[index])
+    }
+
+    fun remove(pins: List<ClipPin>, id: String): List<ClipPin> = pins.filter { it.id != id }
+
+    /** Why [text] cannot be pinned, or null when it can. */
+    private fun textProblem(text: String): ClipPinResult? = when {
+        text.isBlank() -> ClipPinResult.Empty
+        text.length > MAX_TEXT -> ClipPinResult.TooLong
+        !ClipClassifier.classify(text, sensitiveFlag = false).persistable -> ClipPinResult.Sensitive
+        else -> null
+    }
+}
+
 /**
  * Clips that must never reach the disk: masked ones and verification codes. They live in
  * memory for two minutes; the masked ones are also dropped when the keyboard closes.
@@ -196,12 +311,14 @@ object ClipList {
      * ordinary history and the in-memory clips, without a second row for the same text.
      * When [current] is non-persistable (a verification code or sensitive/masked clip),
      * it is omitted once its age exceeds [ClipMemory.TTL_MILLIS] (2 minutes).
+     * Text that already has a pin ([pins]) is not listed again: it lives in the pin section.
      */
     fun build(
         current: ClipItem?,
         history: List<ClipRecord>,
         memory: List<MemoryClip>,
-        now: Long
+        now: Long,
+        pins: List<ClipPin> = emptyList()
     ): List<ClipItem> {
         val validCurrent = if (current != null && !current.kind.persistable && (now - current.timestampMillis > ClipMemory.TTL_MILLIS)) {
             null
@@ -213,7 +330,8 @@ object ClipList {
                 ClipMemory.purge(memory, now, false).map { ClipItem(it.text, it.timestampMillis, it.kind, false) }
             ).sortedByDescending { it.timestampMillis }
         val all = listOfNotNull(validCurrent) + rest
-        return all.distinctBy { it.text }
+        val pinnedTexts = pins.mapTo(HashSet()) { it.text }
+        return all.distinctBy { it.text }.filter { it.text !in pinnedTexts }
     }
 }
 

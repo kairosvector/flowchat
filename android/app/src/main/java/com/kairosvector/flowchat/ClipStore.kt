@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.first
 val CLIP_HISTORY_ENABLED = booleanPreferencesKey("clip-history-enabled")
 val CLIP_HISTORY_JSON = stringPreferencesKey("clip-history-json")
 val CLIP_DISMISSED = stringPreferencesKey("clip-dismissed")
+// ROUND 22: the pinned clips live next to the history, but clearAll() never touches them.
+val CLIP_PINS_JSON = stringPreferencesKey("clip-pins-json")
 
 /**
  * Where the keyboard keeps clipboard history (SPEC_r8 §13.4, §15). Ordinary text goes to
@@ -35,6 +37,12 @@ val CLIP_DISMISSED = stringPreferencesKey("clip-dismissed")
  * lost when the process ends. Clipboard text is never written to any log.
  */
 object ClipStore {
+    /** The keys [clearAll] removes: the history and the dismissed chip, never the pins. */
+    private val clearKeys = listOf(CLIP_HISTORY_JSON, CLIP_DISMISSED)
+
+    /** The names of [clearKeys], so a test can lock that `clip-pins-json` is not among them. */
+    val clearAllKeys: List<String> = clearKeys.map { it.name }
+
     /** Process-wide, never persisted (masked clips and verification codes). */
     @Volatile
     var memory: List<MemoryClip> = emptyList()
@@ -94,15 +102,94 @@ object ClipStore {
         memory = ClipMemory.purge(memory, System.currentTimeMillis(), keyboardClosed = false)
     }
 
-    /** Empties the history file and the in-memory clips (not the system clipboard, not the transcription history). */
+    /** Empties the history file and the in-memory clips (not the system clipboard, not the transcription history, not the pins). */
     suspend fun clearAll(context: Context) {
         memory = emptyList()
         memoryDismissedKey = null
         try {
-            context.applicationContext.dataStore.edit {
-                it.remove(CLIP_HISTORY_JSON)
-                it.remove(CLIP_DISMISSED)
+            context.applicationContext.dataStore.edit { settings ->
+                clearKeys.forEach { settings.remove(it) }
             }
+        } catch (_: Exception) {
+            // Best effort.
+        }
+    }
+
+    // ---- pinned clips (ROUND 22) -----------------------------------------------------
+
+    /** Every pinned clip, newest first, as saved in `clip-pins-json`. */
+    suspend fun pins(context: Context): List<ClipPin> = try {
+        val appContext = context.applicationContext
+        val json = appContext.dataStore.data.first()[CLIP_PINS_JSON]
+        val pins = ClipPins.parse(json)
+        val encoded = ClipPins.encode(pins)
+        if (json != null && encoded != json) {
+            appContext.dataStore.edit { it[CLIP_PINS_JSON] = encoded }
+        }
+        pins
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    suspend fun pinCount(context: Context): Int = pins(context).size
+
+    /** Pins [text]; the result says why nothing happened when it did not. */
+    suspend fun addPin(context: Context, title: String, text: String): ClipPinResult = try {
+        var result: ClipPinResult = ClipPinResult.Failed
+        context.applicationContext.dataStore.edit { settings ->
+            val current = ClipPins.parse(settings[CLIP_PINS_JSON])
+            val r = ClipPins.add(current, title, text, System.currentTimeMillis())
+            if (r is ClipPinResult.Added) settings[CLIP_PINS_JSON] = ClipPins.encode(r.pins)
+            result = r
+        }
+        result
+    } catch (_: Exception) {
+        ClipPinResult.Failed
+    }
+
+    /** Changes the name and the text of one pin; the same checks as [addPin] apply. */
+    suspend fun editPin(context: Context, id: String, title: String, text: String): ClipPinResult = try {
+        var result: ClipPinResult = ClipPinResult.Failed
+        context.applicationContext.dataStore.edit { settings ->
+            val current = ClipPins.parse(settings[CLIP_PINS_JSON])
+            val r = ClipPins.edit(current, id, title, text)
+            if (r is ClipPinResult.Updated) settings[CLIP_PINS_JSON] = ClipPins.encode(r.pins)
+            result = r
+        }
+        result
+    } catch (_: Exception) {
+        ClipPinResult.Failed
+    }
+
+    /** Changes only the name of one pin. */
+    suspend fun renamePin(context: Context, id: String, title: String): ClipPinResult = try {
+        var result: ClipPinResult = ClipPinResult.Failed
+        context.applicationContext.dataStore.edit { settings ->
+            val current = ClipPins.parse(settings[CLIP_PINS_JSON])
+            val r = ClipPins.rename(current, id, title)
+            if (r is ClipPinResult.Updated) settings[CLIP_PINS_JSON] = ClipPins.encode(r.pins)
+            result = r
+        }
+        result
+    } catch (_: Exception) {
+        ClipPinResult.Failed
+    }
+
+    suspend fun removePin(context: Context, id: String) {
+        try {
+            context.applicationContext.dataStore.edit { settings ->
+                val current = ClipPins.parse(settings[CLIP_PINS_JSON])
+                settings[CLIP_PINS_JSON] = ClipPins.encode(ClipPins.remove(current, id))
+            }
+        } catch (_: Exception) {
+            // Best effort.
+        }
+    }
+
+    /** "全部取消釘選" on the settings page (the history is kept). */
+    suspend fun clearPins(context: Context) {
+        try {
+            context.applicationContext.dataStore.edit { it.remove(CLIP_PINS_JSON) }
         } catch (_: Exception) {
             // Best effort.
         }
