@@ -66,6 +66,8 @@ import com.kairosvector.flowchat.ClipPins
 import com.kairosvector.flowchat.ClipPinsActivity
 import com.kairosvector.flowchat.ClipPreview
 import com.kairosvector.flowchat.ClipStore
+import com.kairosvector.flowchat.KeyboardHeight
+import com.kairosvector.flowchat.KeyboardLayoutPrefs
 import com.kairosvector.flowchat.LastTranscriptionChip
 import com.kairosvector.flowchat.PasteChip
 import com.kairosvector.flowchat.ErrorDisplay
@@ -335,6 +337,10 @@ class WhisperKeyboard {
     private var segClipboard: TextView? = null
     private var segHistory: TextView? = null
     private var btnClipClear: TextView? = null
+    // ROUND 23: the panel height (what the user chose, and what is on screen after clamping).
+    private var panelRoot: View? = null
+    private var panelHeightDp: Int = KeyboardHeight.DEFAULT_DP
+    private var appliedPanelDp: Int = KeyboardHeight.DEFAULT_DP
     private var pasteChip: View? = null
     private var pasteChipIcon: ImageView? = null
     private var pasteChipTag: TextView? = null
@@ -524,6 +530,7 @@ class WhisperKeyboard {
         promptScroll = root.findViewById(R.id.prompt_scroll)
         promptBack = root.findViewById(R.id.prompt_back)
         promptEdit = root.findViewById(R.id.prompt_edit)
+        panelRoot = root.findViewById(R.id.panel_root)
 
         // Event listeners supplied by the service
         this.onStartRecording = onStartRecording
@@ -548,6 +555,8 @@ class WhisperKeyboard {
         capFontScale(root, fontScale)
         applyResultLineHeights(root, fontScale)
         applyNavigationBarInset(root)
+        panelHeightDp = KeyboardLayoutPrefs.cachedDp
+        applyPanelHeight(root)
         setupMicGesture()
         buttonLeftAction!!.setOnClickListener { onLeftActionClick() }
         buttonLeftAction!!.setOnLongClickListener { onLeftActionLongClick() }
@@ -651,6 +660,7 @@ class WhisperKeyboard {
         // made in the settings page is picked up without a view rebuild.
         refreshTones()
         refreshLanguage()
+        refreshPanelHeight()
     }
 
     fun showStatus(@StringRes resId: Int, durationMs: Long = 2000L) {
@@ -2653,15 +2663,21 @@ class WhisperKeyboard {
         val fade = toneMenuFade
         val menu = toneMenu
 
+        // ROUND 23: a shorter panel must not push the menu past the top row.
+        val menuHeight = if (n <= 3) ((12 + 44 * (n + 1)) * density).toInt() else (210 * density).toInt()
+        val cap = (KeyboardHeight.overlayMaxDp(appliedPanelDp) * density).toInt()
+        val menuPx = minOf(menuHeight, cap)
+        val scrollPx = (menuPx - (56 * density).toInt()).coerceAtLeast(0)
+
         if (n <= 3) {
             menu?.let {
                 val lp = it.layoutParams
-                lp.height = ((12 + 44 * (n + 1)) * density).toInt()
+                lp.height = menuPx
                 it.layoutParams = lp
             }
             scroll?.let {
                 val lp = it.layoutParams
-                lp.height = ((44 * n) * density).toInt()
+                lp.height = scrollPx
                 it.layoutParams = lp
                 it.setOnScrollChangeListener(null)
             }
@@ -2670,12 +2686,12 @@ class WhisperKeyboard {
         } else {
             menu?.let {
                 val lp = it.layoutParams
-                lp.height = (210 * density).toInt()
+                lp.height = menuPx
                 it.layoutParams = lp
             }
             scroll?.let {
                 val lp = it.layoutParams
-                lp.height = (154 * density).toInt()
+                lp.height = scrollPx
                 it.layoutParams = lp
                 it.setOnScrollChangeListener { _, _, scrollY, _, _ ->
                     divider?.visibility = if (scrollY > 0) View.VISIBLE else View.GONE
@@ -2996,6 +3012,49 @@ class WhisperKeyboard {
                 v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)
             }
             insets
+        }
+    }
+
+    // ---- panel height (ROUND 23) ----
+
+    /** Re-reads the saved height (on every show, like the tone list) and applies it. */
+    private fun refreshPanelHeight() {
+        val context = keyboardView?.context ?: return
+        keyboardScope?.launch {
+            panelHeightDp = KeyboardLayoutPrefs.panelHeightDp(context)
+            keyboardView?.let { applyPanelHeight(it) }
+        }
+    }
+
+    /**
+     * Sets the panel and keeps the overlays inside it. The IME re-adds the outer root as
+     * wrap_content, so only @id/panel_root carries a height.
+     */
+    private fun applyPanelHeight(root: View) {
+        val panel = panelRoot ?: return
+        val screenDp = root.resources.configuration.screenHeightDp.toFloat()
+        appliedPanelDp = KeyboardHeight.clampDp(screenDp, panelHeightDp)
+        val panelPx = dpToPx(panel, appliedPanelDp.toFloat()).toInt()
+        val panelParams = panel.layoutParams
+        if (panelParams.height != panelPx) {
+            panelParams.height = panelPx
+            panel.layoutParams = panelParams
+        }
+        // Tone menu, prompt sheet and scrim start at y = 56dp: never taller than the panel.
+        val overlayPx = dpToPx(panel, KeyboardHeight.overlayMaxDp(appliedPanelDp).toFloat()).toInt()
+        scrim?.let { v ->
+            val height = minOf(dpToPx(v, 224f).toInt(), overlayPx)
+            if (v.layoutParams.height != height) {
+                v.layoutParams.height = height
+                v.requestLayout()
+            }
+        }
+        promptSheet?.let { v ->
+            val height = minOf(dpToPx(v, 214f).toInt(), overlayPx)
+            if (v.layoutParams.height != height) {
+                v.layoutParams.height = height
+                v.requestLayout()
+            }
         }
     }
 

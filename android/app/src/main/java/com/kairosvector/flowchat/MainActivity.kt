@@ -407,6 +407,7 @@ class MainActivity : AppCompatActivity() {
             setupSwitches(prefs)
             setupPostprocessing(prefs)
             setupPolishLength(prefs)
+            setupPanelHeight(prefs)
             setupTones()
             setupClipClear()
             refreshClipCount()
@@ -903,6 +904,43 @@ class MainActivity : AppCompatActivity() {
                 else -> LengthMode.STANDARD.id
             }
             lifecycleScope.launch { save(POLISH_LENGTH_MODE, mode) }
+        }
+    }
+
+    // ---- keyboard appearance (ROUND 23) -------------------------------------------
+
+    private fun setupPanelHeight(prefs: Preferences) {
+        val buttons = listOf(
+            R.id.btn_panel_compact to KeyboardHeight.COMPACT_DP,
+            R.id.btn_panel_standard to KeyboardHeight.DEFAULT_DP,
+            R.id.btn_panel_comfort to KeyboardHeight.COMFORT_DP,
+            R.id.btn_panel_large to KeyboardHeight.LARGE_DP
+        )
+        val toggle = findViewById<MaterialButtonToggleGroup>(R.id.toggle_panel_height)
+        val label = findViewById<TextView>(R.id.text_panel_height_current)
+        val stored = prefs[KB_PANEL_HEIGHT_DP] ?: KeyboardHeight.DEFAULT_DP
+        val nearest = KeyboardHeight.nearestPreset(stored)
+        val checkedId = buttons.firstOrNull { it.second == nearest }?.first ?: R.id.btn_panel_standard
+        toggle.check(checkedId)
+
+        val screenDp = resources.configuration.screenHeightDp.toFloat()
+        fun showCurrent(dp: Int) {
+            label.text = getString(R.string.set_panel_current, KeyboardHeight.clampDp(screenDp, dp))
+        }
+        fun styleChecked() {
+            for ((id, _) in buttons) {
+                val b = findViewById<MaterialButton>(id)
+                b.setTypeface(null, if (b.isChecked) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            }
+        }
+        showCurrent(stored)
+        styleChecked()
+        toggle.addOnButtonCheckedListener { _, id, isChecked ->
+            styleChecked()
+            if (!isChecked || !settingsLoaded) return@addOnButtonCheckedListener
+            val dp = buttons.firstOrNull { it.first == id }?.second ?: return@addOnButtonCheckedListener
+            showCurrent(dp)
+            lifecycleScope.launch { KeyboardLayoutPrefs.setPanelHeightDp(this@MainActivity, dp) }
         }
     }
 

@@ -20,15 +20,17 @@
 
 -->
 
-<!-- Fork6 round 11 (SPEC_r8, layout D): fixed 280dp panel:
+<!-- Fork6 round 11 (SPEC_r8, layout D): 280dp panel by default (ROUND 23 makes it
+     user-adjustable):
      top row (48): tabs | status slot | tone key | backspace,
-     middle area (160): voice group / history list / result card,
+     middle area: voice group / history list / result card,
      bottom action row (52).
      What is visible is decided in one place, WhisperKeyboard.render(),
      from the UiState and the selected tab. -->
 <!-- The input-method framework ignores the root view's own layout_height
-     (it re-adds the view as wrap_content), so the fixed 280dp lives on the
-     inner LinearLayout, whose params survive inflation. -->
+     (it re-adds the view as wrap_content), so the panel height lives on the
+     inner LinearLayout (@id/panel_root), whose params survive inflation and
+     which WhisperKeyboard changes at runtime. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/keyboard_view"
@@ -39,8 +41,9 @@
     android:clipToPadding="false">
 
 <LinearLayout
+    android:id="@+id/panel_root"
     android:layout_width="match_parent"
-    android:layout_height="280dp"
+    android:layout_height="@dimen/kb_panel_height"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:orientation="vertical"
@@ -49,7 +52,6 @@
     android:paddingEnd="8dp"
     android:paddingBottom="8dp">
 
-    <!-- Top row, 48dp: voice | emoji (R3, invisible) | history | status | tone | backspace -->
     <LinearLayout
         android:id="@+id/top_row"
         android:layout_width="match_parent"

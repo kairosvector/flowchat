@@ -160,6 +160,14 @@
     <string name="kb_pin_sensitive">敏感內容無法釘選</string>
     <string name="kb_pin_failed">釘選失敗</string>
     <string name="kb_pin_removed">已取消釘選</string>
+    <string name="set_panel_section">鍵盤外觀</string>
+    <string name="set_panel_height">面板高度</string>
+    <string name="set_panel_height_helper">emoji 與剪貼簿會一起變高；語音頁不重排。上限依螢幕高度自動收斂，也可以直接拖鍵盤上緣的把手調整。</string>
+    <string name="set_panel_current">目前 %1$d dp</string>
+    <string name="set_panel_compact">緊湊</string>
+    <string name="set_panel_standard">標準</string>
+    <string name="set_panel_comfort">寬鬆</string>
+    <string name="set_panel_large">特大</string>
     <string name="set_clip_section">剪貼簿</string>
     <string name="set_clip_record">記錄剪貼簿</string>
     <string name="set_clip_record_desc">只存在這支手機，最多 20 筆、保留 24 小時；敏感內容不存</string>

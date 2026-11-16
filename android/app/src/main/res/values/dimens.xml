@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ROUND 23: the panel height, replaced at runtime by KeyboardHeight.clampDp(). -->
+    <dimen name="kb_panel_height">280dp</dimen>
+</resources>
