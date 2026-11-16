@@ -109,6 +109,8 @@
     <string name="kb_hint_rate_limited">請稍後再試</string>
     <string name="kb_err_other">發生錯誤</string>
     <string name="kb_switch_ime_picker_hint">長按選擇輸入法</string>
+    <string name="kb_resize_handle_cd">調整鍵盤高度</string>
+    <string name="kb_resize_indicator">%1$d dp</string>
     <string name="kb_tab_voice">語音</string>
     <string name="kb_tab_emoji">表情</string>
     <string name="kb_tab_clip">紀錄</string>

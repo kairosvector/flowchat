@@ -25,6 +25,7 @@ import android.content.Context
 import android.content.Intent
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +38,7 @@ import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.util.TypedValue
+import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -337,10 +339,18 @@ class WhisperKeyboard {
     private var segClipboard: TextView? = null
     private var segHistory: TextView? = null
     private var btnClipClear: TextView? = null
-    // ROUND 23: the panel height (what the user chose, and what is on screen after clamping).
+    // ROUND 23: the panel height (what the user chose, and what is on screen after
+    // clamping) and the drag handle at the top edge.
     private var panelRoot: View? = null
+    private var resizeHandle: View? = null
+    private var resizeIndicator: TextView? = null
     private var panelHeightDp: Int = KeyboardHeight.DEFAULT_DP
     private var appliedPanelDp: Int = KeyboardHeight.DEFAULT_DP
+    private var dragStartRawY: Float = 0f
+    private var dragStartDp: Int = KeyboardHeight.DEFAULT_DP
+    private val resizeIndicatorHideRunnable = Runnable {
+        resizeIndicator?.visibility = View.GONE
+    }
     private var pasteChip: View? = null
     private var pasteChipIcon: ImageView? = null
     private var pasteChipTag: TextView? = null
@@ -531,6 +541,8 @@ class WhisperKeyboard {
         promptBack = root.findViewById(R.id.prompt_back)
         promptEdit = root.findViewById(R.id.prompt_edit)
         panelRoot = root.findViewById(R.id.panel_root)
+        resizeHandle = root.findViewById(R.id.kb_resize_handle)
+        resizeIndicator = root.findViewById(R.id.kb_resize_indicator)
 
         // Event listeners supplied by the service
         this.onStartRecording = onStartRecording
@@ -557,6 +569,7 @@ class WhisperKeyboard {
         applyNavigationBarInset(root)
         panelHeightDp = KeyboardLayoutPrefs.cachedDp
         applyPanelHeight(root)
+        setupResizeHandle()
         setupMicGesture()
         buttonLeftAction!!.setOnClickListener { onLeftActionClick() }
         buttonLeftAction!!.setOnLongClickListener { onLeftActionLongClick() }
@@ -1718,6 +1731,7 @@ class WhisperKeyboard {
         handler.removeCallbacks(lastChipDisarmRunnable)
         handler.removeCallbacks(clipPinDisarmRunnable)
         handler.removeCallbacks(clipNoticeClearRunnable)
+        handler.removeCallbacks(resizeIndicatorHideRunnable)
         clipWatcher?.stop()
         clearReveal()
         chipDismissArmed = false
@@ -1725,6 +1739,7 @@ class WhisperKeyboard {
         pinActionText = null
         unpinArmedId = null
         clipNotice = null
+        resizeIndicator?.visibility = View.GONE
         keyboardScope?.cancel()
         keyboardScope = null
     }
@@ -3055,6 +3070,58 @@ class WhisperKeyboard {
                 v.layoutParams.height = height
                 v.requestLayout()
             }
+        }
+    }
+
+    /** The 12dp strip at the top drags the panel; a 24dp tall strip reaches the finger. */
+    private fun setupResizeHandle() {
+        val handle = resizeHandle ?: return
+        handle.setOnTouchListener { v, event ->
+            if (overlay != Overlay.None) return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragStartRawY = event.rawY
+                    dragStartDp = appliedPanelDp
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val density = v.resources.displayMetrics.density
+                    val screenDp = v.resources.configuration.screenHeightDp.toFloat()
+                    val deltaDp = (dragStartRawY - event.rawY) / density
+                    setPanelHeightDp(KeyboardHeight.clampDp(screenDp, (dragStartDp + deltaDp).toInt()), showIndicator = true)
+                    true
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                    val context = v.context
+                    val finalDp = appliedPanelDp
+                    keyboardScope?.launch { KeyboardLayoutPrefs.setPanelHeightDp(context, finalDp) }
+                    handler.removeCallbacks(resizeIndicatorHideRunnable)
+                    handler.postDelayed(resizeIndicatorHideRunnable, 800L)
+                    true
+                }
+
+                else -> false
+            }
+        }
+        // The visible bar is thin; forward a taller strip (still 96dp wide) to it.
+        panelRoot?.post {
+            val parent = panelRoot as? ViewGroup ?: return@post
+            val rect = Rect(handle.left, handle.top, handle.right, handle.top + dpToPx(handle, 24f).toInt())
+            parent.touchDelegate = TouchDelegate(rect, handle)
+        }
+    }
+
+    private fun setPanelHeightDp(dp: Int, showIndicator: Boolean) {
+        val root = keyboardView ?: return
+        panelHeightDp = dp
+        applyPanelHeight(root)
+        if (showIndicator) {
+            val indicator = resizeIndicator ?: return
+            indicator.text = root.context.getString(R.string.kb_resize_indicator, appliedPanelDp)
+            indicator.visibility = View.VISIBLE
         }
     }
 
