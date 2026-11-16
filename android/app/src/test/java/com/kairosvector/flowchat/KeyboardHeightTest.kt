@@ -21,6 +21,7 @@ package com.kairosvector.flowchat
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -100,6 +101,21 @@ class KeyboardHeightTest {
         assertTrue(layout.contains("android:id=\"@+id/kb_resize_handle\""))
         val dimens = File("src/main/res/values/dimens.xml").readText(Charsets.UTF_8)
         assertTrue(dimens.contains("<dimen name=\"kb_panel_height\">280dp</dimen>"))
+    }
+
+    @Test
+    fun theLanguageAndSettingsLabelsFollowTheirIcons() {
+        val layout = File("src/main/res/layout/keyboard_view.xml").readText(Charsets.UTF_8)
+        // ROUND 23 fix: the labels used a fixed 96dp offset designed for the 280dp panel,
+        // which pushed them into the icon once the panel grew. They are now stacked under
+        // the icon inside a vertical LinearLayout, so no fixed offset may come back.
+        assertFalse(layout.contains("android:layout_marginTop=\"96dp\""))
+        assertTrue(
+            Regex("<LinearLayout\\s+android:id=\"@\\+id/key_language_col\"").containsMatchIn(layout)
+        )
+        assertTrue(
+            Regex("<LinearLayout\\s+android:id=\"@\\+id/key_settings_col\"").containsMatchIn(layout)
+        )
     }
 
     @Test

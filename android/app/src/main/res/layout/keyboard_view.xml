@@ -394,17 +394,19 @@
                     android:layout_weight="1"
                     android:clipChildren="false">
 
-                    <FrameLayout
+                    <LinearLayout
                         android:id="@+id/key_language_col"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent">
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="start|center_vertical"
+                        android:layout_marginStart="12dp"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
 
                         <ImageButton
                             android:id="@+id/btn_language"
                             android:layout_width="48dp"
                             android:layout_height="48dp"
-                            android:layout_gravity="start|center_vertical"
-                            android:layout_marginStart="12dp"
                             android:background="@drawable/kb_bg_secondary_key"
                             android:contentDescription="@string/kb_language"
                             android:padding="13dp"
@@ -416,14 +418,12 @@
                             android:id="@+id/label_language"
                             android:layout_width="48dp"
                             android:layout_height="wrap_content"
-                            android:layout_gravity="top|start"
-                            android:layout_marginStart="12dp"
-                            android:layout_marginTop="96dp"
+                            android:layout_marginTop="2dp"
                             android:gravity="center_horizontal"
                             android:text="@string/kb_lang_auto"
                             android:textColor="@color/kb_on_surface_variant"
                             android:textSize="11sp" />
-                    </FrameLayout>
+                    </LinearLayout>
 
                     <com.kairosvector.flowchat.keyboard.WaveformView
                         android:id="@+id/wave_left"
@@ -476,17 +476,19 @@
                     android:layout_weight="1"
                     android:clipChildren="false">
 
-                    <FrameLayout
+                    <LinearLayout
                         android:id="@+id/key_settings_col"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent">
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="end|center_vertical"
+                        android:layout_marginEnd="12dp"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
 
                         <ImageButton
                             android:id="@+id/btn_settings"
                             android:layout_width="48dp"
                             android:layout_height="48dp"
-                            android:layout_gravity="end|center_vertical"
-                            android:layout_marginEnd="12dp"
                             android:background="@drawable/kb_bg_secondary_key"
                             android:contentDescription="@string/kb_settings"
                             android:padding="13dp"
@@ -498,14 +500,12 @@
                             android:id="@+id/label_settings"
                             android:layout_width="48dp"
                             android:layout_height="wrap_content"
-                            android:layout_gravity="top|end"
-                            android:layout_marginEnd="12dp"
-                            android:layout_marginTop="96dp"
+                            android:layout_marginTop="2dp"
                             android:gravity="center_horizontal"
                             android:text="@string/kb_settings"
                             android:textColor="@color/kb_on_surface_variant"
                             android:textSize="11sp" />
-                    </FrameLayout>
+                    </LinearLayout>
 
                     <com.kairosvector.flowchat.keyboard.WaveformView
                         android:id="@+id/wave_right"
