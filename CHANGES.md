@@ -25,6 +25,22 @@
   - `versionCode` 29 → 30（versionName 維持 `0.4-fork6`）；簽章維持本機 debug keystore。
   - 釘選只存本機 DataStore；`backup_rules.xml`、`data_extraction_rules.xml` 仍排除整個 `datastore/`，不進雲端備份、不隨換機搬移。
 
+## 2026-11-16 fork6 第二十三輪：鍵盤面板高度可調（版本 0.4-fork6，versionCode 31）
+- 全域面板高度（A）：
+  - 面板高度由寫死 `280dp` 改為 `@dimen/kb_panel_height`＋執行時可覆寫（只改內層 `panel_root`，不動 IME 會重設的 root）。
+  - 新增 `KeyboardHeight` 純規則：預設 280dp、最小 270dp（語音頁不被裁切）、最大 360dp、且不超過螢幕高度 42%（矮螢幕仍保證最小 270dp）。四段預設：緊湊 270／標準 280／寬鬆 320／特大 360。
+  - 新 DataStore key `kb-panel-height-dp`（`KeyboardLayoutPrefs`，含記憶體快取）。儲存的是「使用者選的值」，螢幕太小被 clamp 時不覆寫原值；重開 App／重啟仍在。
+  - 設定頁新增「鍵盤外觀 → 面板高度」四段單選與「目前 NNN dp」顯示，選了就存，下次鍵盤顯示套用。
+  - emoji、剪貼簿、結果卡皆為 `match_parent`，拉高面板三個分頁一起變寬鬆，不需分頁各自設定；語音頁多出的空間留在底部，不重排。
+  - 絕對高度的遮罩（語氣選單、指令面板、scrim，起點 y=56dp）改為不超過「面板高度 − 56dp」，menu 超出時內部滾動。
+- 拖曳把手（B）：
+  - 面板最上緣新增 12dp 把手列（視覺 36×4dp 短條，觸控區 96dp 寬、以 `TouchDelegate` 擴到 24dp 高），拖曳即時改高度，放手寫入 `kb-panel-height-dp`；拖曳中顯示目前 dp，放手 800ms 後淡出。
+  - 遮罩開啟時把手不回應拖曳；TalkBack 以設定頁四段為替代路徑。
+- 測試與版本（C）：
+  - 新增 `KeyboardHeightTest.kt`（10 項）：四段常數、區間內保留、超上限收斂（360／42% 螢幕）、低於下限、矮螢幕保證 270、遮罩上限、最近預設值、偏好 key 名稱、layout 使用 dimen 與把手 id、字串存在。
+  - 單元測試 214 項全過（原 204＋新增 10），`lintRelease` 0 errors。
+  - `versionCode` 30 → 31；簽章維持本機 debug keystore。
+
 ## 2026-11-03 fork6 第二十一輪：強化基礎整理防改字緊箍咒與過時提示清理（版本 0.4-fork6，versionCode 29）
 - 強化「基礎整理」防改字緊箍咒（A）：
   - 核心預設 Addon「基礎整理」（`BASIC_TEXT`）注入嚴格逐字保留約束：
