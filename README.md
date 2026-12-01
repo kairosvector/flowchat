@@ -20,7 +20,7 @@ FlowChat 是一款基於語音辨識與大語言模型（LLM）的 Android 智�
 ### 🌟 核心特色
 
 1. **模組化 AI 潤飾 (Base + Addon Architecture)**
-   - **基礎整理 (Basic)**：去贅字、修標點、自我修正辨識，原汁原味。
+   - **基礎整理 (Basic)**：去贅字、修標點、自我修正辨識；其餘用字嚴格逐字保留，不替換詞彙、不改句型。
    - **專業潤飾 (Professional)**：清楚成熟的商務訊息表達，條理分明。
    - **高情商聊天 (EQ Chat)**：溫暖體貼，化解生硬或尷尬對話。
    - **幽默聊天 (Humor Chat)**：風趣有梗，自然自嘲與俏皮互動。
@@ -31,6 +31,8 @@ FlowChat 是一款基於語音辨識與大語言模型（LLM）的 Android 智�
    - 底部全對稱操作列（切換｜😊｜空白｜。｜Enter）。
    - 頂部導航列標準化，整合 Emoji 與 剪貼簿紀錄。
    - 支援離線暫存與敏感內容遮罩（密碼、金鑰、卡號保護）。
+   - **剪貼簿釘選**：最多釘選 20 則常用文字，在 📋 分頁一鍵貼上；可在「釘選管理」新增、編輯、改名、刪除（敏感內容不能釘選，只存在本機、不進雲端備份）。
+   - **面板高度可調**：設定頁提供緊湊／標準／寬鬆／特大四段，或直接拖曳面板頂端的把手調整（270–360dp），語音、Emoji、剪貼簿分頁一起套用。
 
 ### 🚀 快速上手 (Groq 設定)
 
@@ -76,7 +78,7 @@ FlowChat is an intelligent voice input keyboard (IME) for Android powered by Spe
 ### 🌟 Key Features
 
 1. **Modular AI Polishing (Base + Addon Architecture)**
-   - **Basic Cleanup**: Removes filler words, fixes typos/punctuation, preserves original intent verbatim.
+   - **Basic Cleanup**: Removes filler words, fixes typos/punctuation, and keeps every other word strictly verbatim (no word swaps or rephrasing).
    - **Professional**: Business-appropriate, clear, and well-structured messaging.
    - **High-EQ Chat**: Warm, considerate, and empathetic communication.
    - **Humorous Chat**: Witty, charming, and playful interactions.
@@ -87,6 +89,8 @@ FlowChat is an intelligent voice input keyboard (IME) for Android powered by Spe
    - Symmetric bottom row (`[Switch]` `[😊]` `[Space]` `[。]` `[Enter]`).
    - Standardized top navigation bar with quick Emoji & Clipboard panel.
    - Sensitive text masking (passwords, auth keys, cards).
+   - **Pinned Clips**: Pin up to 20 frequently used snippets and paste them in one tap from the clipboard tab; add, edit, rename or remove them in Pin Manager (sensitive content can't be pinned; stored on-device only, excluded from cloud backup).
+   - **Adjustable Panel Height**: Pick Compact / Standard / Roomy / Extra Large in Settings, or drag the handle at the top of the keyboard (270–360dp); the voice, emoji and clipboard tabs all follow.
 
 ### 🚀 Quick Start (Groq Configuration)
 
